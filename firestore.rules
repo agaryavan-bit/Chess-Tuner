@@ -1,0 +1,226 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper primitives
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 64
+        && id.matches('^[a-z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 254
+        && email.matches('^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$');
+    }
+
+    // Validation blueprint synced verbatim with firebase-blueprint.json
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 80
+        && isValidEmail(data.email)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLessonProgress(data) {
+      return data.keys().hasAll(['userId', 'openingId', 'variationId', 'completed', 'bestStep', 'totalSteps', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'openingId', 'variationId', 'completed', 'bestStep', 'totalSteps', 'updatedAt'])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidSlug(data.openingId)
+        && isValidSlug(data.variationId)
+        && data.completed is bool
+        && data.bestStep is int
+        && data.bestStep >= 0
+        && data.bestStep <= 200
+        && data.totalSteps is int
+        && data.totalSteps >= 1
+        && data.totalSteps <= 200
+        && data.bestStep <= data.totalSteps
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBotGame(data) {
+      return data.keys().hasAll([
+          'userId', 'gameId', 'botId', 'botName', 'botTargetRating',
+          'playerColor', 'result', 'reason', 'timeControlSec',
+          'durationSec', 'totalMoves', 'pgn', 'finalFen', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'gameId', 'botId', 'botName', 'botTargetRating',
+          'playerColor', 'result', 'reason', 'timeControlSec',
+          'durationSec', 'totalMoves', 'pgn', 'finalFen', 'createdAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidSlug(data.gameId)
+        && isValidSlug(data.botId)
+        && data.botName is string
+        && data.botName.size() >= 1
+        && data.botName.size() <= 48
+        && data.botTargetRating is int
+        && data.botTargetRating >= 100
+        && data.botTargetRating <= 3500
+        && data.playerColor in ['w', 'b']
+        && data.result in ['win', 'loss', 'draw']
+        && data.reason in [
+          'checkmate', 'stalemate', 'resignation', 'timeout',
+          'threefold', 'fifty-move', 'insufficient-material', 'draw'
+        ]
+        && data.timeControlSec is int
+        && data.timeControlSec >= 0
+        && data.timeControlSec <= 7200
+        && data.durationSec is int
+        && data.durationSec >= 0
+        && data.durationSec <= 86400
+        && data.totalMoves is int
+        && data.totalMoves >= 0
+        && data.totalMoves <= 600
+        && data.pgn is string
+        && data.pgn.size() <= 8000
+        && data.finalFen is string
+        && data.finalFen.size() >= 1
+        && data.finalFen.size() <= 140
+        && data.createdAt is timestamp;
+    }
+
+    // Private user profiles (PII isolated strictly to the account owner)
+    match /users/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId);
+
+      // Disallow listing user profiles to prevent account enumeration and PII leaks
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && request.auth.token.email is string
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId);
+
+      // Private per-user opening lesson progress
+      match /lessonProgress/{openingId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(openingId)
+          && isOwner(userId);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(openingId)
+          && isOwner(userId)
+          && isValidLessonProgress(incoming())
+          && incoming().userId == userId
+          && incoming().openingId == openingId
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(openingId)
+          && isOwner(userId)
+          && isValidLessonProgress(incoming())
+          && incoming().userId == existing().userId
+          && incoming().openingId == existing().openingId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['variationId', 'completed', 'bestStep', 'totalSteps', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(openingId)
+          && isOwner(userId);
+      }
+
+      // Private per-user saved bot games (immutable once created)
+      match /botGames/{gameId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(gameId)
+          && isOwner(userId);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(gameId)
+          && isOwner(userId)
+          && isValidBotGame(incoming())
+          && incoming().userId == userId
+          && incoming().gameId == gameId
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidSlug(gameId)
+          && isOwner(userId);
+      }
+    }
+  }
+}

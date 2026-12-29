@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private account record for a registered Chess Tuner user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user ID matching the document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User full display name provided at sign up."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$",
+          "description": "Normalized email address associated with the user account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded when the account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded on the most recent profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Per-user opening lesson progress stored privately under their user document.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "openingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Opening identifier matching the opening catalog."
+        },
+        "variationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Most recently practiced variation identifier."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the user completed the opening lesson at least once."
+        },
+        "bestStep": {
+          "type": "integer",
+          "description": "Furthest ply reached in the active variation."
+        },
+        "totalSteps": {
+          "type": "integer",
+          "description": "Total ply count of the variation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded on last progress update."
+        }
+      },
+      "required": [
+        "userId",
+        "openingId",
+        "variationId",
+        "completed",
+        "bestStep",
+        "totalSteps",
+        "updatedAt"
+      ]
+    },
+    "BotGame": {
+      "title": "BotGame",
+      "description": "Completed game played against a Stockfish 19 bot, stored privately under the user document.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Unique identifier matching the document ID."
+        },
+        "botId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Bot identifier from the bot roster."
+        },
+        "botName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Display name of the bot opponent."
+        },
+        "botTargetRating": {
+          "type": "integer",
+          "description": "Approximate target strength of the bot opponent."
+        },
+        "playerColor": {
+          "type": "string",
+          "enum": ["w", "b"],
+          "description": "Side played by the authenticated user."
+        },
+        "result": {
+          "type": "string",
+          "enum": ["win", "loss", "draw"],
+          "description": "Game outcome from the user perspective."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "checkmate",
+            "stalemate",
+            "resignation",
+            "timeout",
+            "threefold",
+            "fifty-move",
+            "insufficient-material",
+            "draw"
+          ],
+          "description": "How the game concluded."
+        },
+        "timeControlSec": {
+          "type": "integer",
+          "description": "Initial clock time in seconds (0 for unlimited)."
+        },
+        "durationSec": {
+          "type": "integer",
+          "description": "Total elapsed duration of the game in seconds."
+        },
+        "totalMoves": {
+          "type": "integer",
+          "description": "Full move count played in the game."
+        },
+        "pgn": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "Game record in Portable Game Notation."
+        },
+        "finalFen": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Final FEN board position."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the finished game was saved."
+        }
+      },
+      "required": [
+        "userId",
+        "gameId",
+        "botId",
+        "botName",
+        "botTargetRating",
+        "playerColor",
+        "result",
+        "reason",
+        "timeControlSec",
+        "durationSec",
+        "totalMoves",
+        "pgn",
+        "finalFen",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private per-user profile document containing PII restricted strictly to the owning user."
+    },
+    "/users/{userId}/lessonProgress/{openingId}": {
+      "schema": {
+        "$ref": "#/entities/LessonProgress"
+      },
+      "description": "Private opening lesson progress records strictly accessible only to the owning user."
+    },
+    "/users/{userId}/botGames/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/BotGame"
+      },
+      "description": "Private saved bot games strictly accessible only to the owning user."
+    }
+  }
+}
